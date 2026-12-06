@@ -1,4 +1,4 @@
-import { hexToPixel } from '../engine/hex';
+import { hexDistance, hexToPixel } from '../engine/hex';
 import { DistrictType, FeatureType, MapTile, PlacedDistrict, TerrainType } from '../engine/types';
 
 // Lookup table mapping each terrain type to a hex fill color
@@ -38,8 +38,11 @@ export class HexRenderer {
     this.ctx = canvas.getContext('2d')!; // Grab the 2D rendering context ('!' tells TS it's not null)
   }
 
+
+
   // Main draw loop: wipes the canvas and redraws every tile and district pin
   render(tiles: Map<string, MapTile>, districts: PlacedDistrict[]): void {
+    const cities = districts.filter(d => d.type === 'city_center');
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height); // Clear previous frame
 
     // Pass 1: Draw base terrain polygons and feature icons
@@ -49,6 +52,12 @@ export class HexRenderer {
       const cy = y + this.offsetY;
 
       this.drawHex(cx, cy, TERRAIN_COLORS[tile.terrain]);    // Paint filled hexagon
+
+      for (const city of cities) {
+        if (hexDistance(tile.coord, city.coord) <= 3) {
+          this.drawHex(cx, cy, 'rgba(255, 193, 7, 0.22)');
+        }
+      }
 
       if (tile.feature !== 'none') {                         // Draw feature emoji below center if present
         this.ctx.font = '14px sans-serif';

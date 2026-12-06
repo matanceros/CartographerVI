@@ -1,5 +1,7 @@
-import { hexKey } from './hex';
+import { hexDistance,hexKey } from './hex';
 import { DistrictType, FeatureType, HexCoord, MapTile, PlacedDistrict, TerrainType } from './types';
+import { canPlaceCity, canPlaceDistrict, ValidationResult } from './rules';   // City and district placement rules
+
 
 export class MapState {
   // Stores every hex tile keyed by "q,r" (e.g., "2,-1") for instant O(1) lookup
@@ -39,14 +41,50 @@ export class MapState {
     tile.feature = feature;
   }
 
-  // Places a city or district pin on a hex, replacing any pin already on that hex
-  placeDistrict(coord: HexCoord, type: DistrictType, cityId = 'city-1'): void {
-    const key = hexKey(coord);
-    if (!this.tiles.has(key)) return;           // Ignore clicks outside the map grid
-    // Filter out any existing district at this exact coordinate so pins don't overlap
-    this.districts = this.districts.filter(d => hexKey(d.coord) !== key);
-    // Add the new pin to the array
+  // Validates placement rules first, then adds the city or district if legal
+  placeDistrict(coord: HexCoord, type: DistrictType): ValidationResult {
+    // Step 1: Run the matching rule check (city rules vs. district rules)
+      // `? :` is a ternary operator, equivalent to `if (type === 'city_center') ... else ...`
+      // Read as: `<question> ? <if-true> : <if-false>`
+    const result = type === 'city_center'
+      ? canPlaceCity(coord, this)     // `this` refers to the current MapState instance
+      : canPlaceDistrict(coord, type, this);
+
+    // Step 2: If invalid, stop immediately and return the failure reason
+    if (!result.valid) {
+      return result;
+    }
+
+    // Step 3: Determine which city owns this pin (cities own themselves; districts attach to the nearest city)
+    const cityId = type === 'city_center'
+      ? hexKey(coord)
+      : this.findNearestCityId(coord);
+
+    // Step 4: Save the valid pin into this.districts
     this.districts.push({ coord, type, cityId });
+    return { valid: true };
+  }
+
+  // Helper method to find the closest city_center within range and return its "q,r" key
+    // `private` limits this method to only be callable from within the MapState class
+  private findNearestCityId(coord: HexCoord): string {
+    let closestId = 'unknown';
+    // If starting with `0`, nothing will ever be <0 and check never triggers
+    // Starting with `Infinity` guarantees the first city checked always becomes 
+    // the initial "closest city," and any closer city after that replaces it
+    let minDistance = Infinity;   
+
+    for (const d of this.districts) {
+      if (d.type === 'city_center') {
+        const dist = hexDistance(coord, d.coord);
+        if (dist < minDistance) {
+          minDistance = dist;
+          closestId = hexKey(d.coord);
+        }
+      }
+    }
+
+    return closestId;
   }
 
   // Deletes any city or district pin on the specified hex

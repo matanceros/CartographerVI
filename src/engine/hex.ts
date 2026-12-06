@@ -20,6 +20,7 @@ export function getNeighbors(c: HexCoord): HexCoord[] {
 }
 
 // Converts axial grid coordinates (q, r) into screen pixel center (x, y) for pointy-top hexagons
+// See https://www.redblobgames.com/grids/hexagons/#pixel-to-hex for details on the math
 export function hexToPixel(c: HexCoord, size: number): { x: number; y: number } {
   const x = size * (Math.sqrt(3) * c.q + (Math.sqrt(3) / 2) * c.r);
   const y = size * ((3 / 2) * c.r);

@@ -5,6 +5,7 @@ export type Brush =
   | { kind: 'terrain'; value: TerrainType }
   | { kind: 'feature'; value: FeatureType }
   | { kind: 'district'; value: DistrictType }
+  | { kind: 'river' }
   | { kind: 'erase' };
 
 // Blueprint for a labeled row/cluster of buttons in the toolbar
@@ -23,6 +24,7 @@ const TOOL_GROUPS: ToolGroup[] = [
       { text: 'Mountain', brush: { kind: 'terrain', value: 'mountain' } },
       { text: 'Coast', brush: { kind: 'terrain', value: 'coast' } },
       { text: 'Ocean', brush: { kind: 'terrain', value: 'ocean' } },
+      { text: 'River Edge', brush: { kind: 'river' } },
     ],
   },
   {

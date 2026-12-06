@@ -1,4 +1,4 @@
-import { hexDistance,hexKey } from './hex';
+import { hexDistance, hexKey, getOppositeEdge } from './hex';
 import { DistrictType, FeatureType, HexCoord, MapTile, PlacedDistrict, TerrainType } from './types';
 import { canPlaceCity, canPlaceDistrict, ValidationResult } from './rules';   // City and district placement rules
 
@@ -43,19 +43,19 @@ export class MapState {
 
   // Validates placement rules first, then adds the city or district if legal
   placeDistrict(coord: HexCoord, type: DistrictType): ValidationResult {
-    // Step 1: Run the matching rule check (city rules vs. district rules)
+    // Run the matching rule check (city rules vs. district rules)
       // `? :` is a ternary operator, equivalent to `if (type === 'city_center') ... else ...`
       // Read as: `<question> ? <if-true> : <if-false>`
     const result = type === 'city_center'
       ? canPlaceCity(coord, this)     // `this` refers to the current MapState instance
       : canPlaceDistrict(coord, type, this);
 
-    // Step 2: If invalid, stop immediately and return the failure reason
+    // If invalid, stop immediately and return the failure reason
     if (!result.valid) {
       return result;
     }
 
-    // Step 3: Determine which city owns this pin (cities own themselves; districts attach to the nearest city)
+    // Determine which city owns this pin (cities own themselves; districts attach to the nearest city)
     const cityId = type === 'city_center'
       ? hexKey(coord)
       : this.findNearestCityId(coord);
@@ -92,4 +92,56 @@ export class MapState {
     const key = hexKey(coord);
     this.districts = this.districts.filter(d => hexKey(d.coord) !== key);
   }
+
+    // Toggles a river along `edge` of `coord`, and syncs the shared border on the neighboring tile
+  toggleRiver(coord: HexCoord, edge: number): void {
+    const tile = this.tiles.get(hexKey(coord));
+    if (!tile || tile.terrain === 'ocean') return; // Ignore clicks outside map or on deep ocean
+
+    // Toggle the edge on the clicked tile
+    this.toggleEdgeInArray(tile.riverEdges, edge);
+
+    // Find the neighbor sharing this border and toggle its opposite edge so both tiles stay in sync
+    const { neighbor, oppositeEdge } = getOppositeEdge(coord, edge);
+    const neighborTile = this.tiles.get(hexKey(neighbor));
+    if (neighborTile && neighborTile.terrain !== 'ocean') {
+      this.toggleEdgeInArray(neighborTile.riverEdges, oppositeEdge);
+    }
+  }
+
+  // Helper: adds `edge` to the array if missing, or removes it if already present
+  private toggleEdgeInArray(edges: number[], edge: number): void {
+    const index = edges.indexOf(edge); // Returns -1 if not found, or its position (0..5) if found
+    if (index === -1) {
+      edges.push(edge);                // Add river edge
+    } else {
+      edges.splice(index, 1);          // Remove 1 item at `index`
+    }
+  }
+  
+  // Explicitly adds (hasRiver = true) or removes (hasRiver = false) a river on `edge` and syncs the neighbor
+  setRiver(coord: HexCoord, edge: number, hasRiver: boolean): void {
+    const tile = this.tiles.get(hexKey(coord));
+    if (!tile || tile.terrain === 'ocean') return;
+
+    this.applyEdgeValue(tile.riverEdges, edge, hasRiver);
+
+    const { neighbor, oppositeEdge } = getOppositeEdge(coord, edge);
+    const neighborTile = this.tiles.get(hexKey(neighbor));
+    if (neighborTile && neighborTile.terrain !== 'ocean') {
+      this.applyEdgeValue(neighborTile.riverEdges, oppositeEdge, hasRiver);
+    }
+  }
+
+  // Helper: ensures `edge` is either present or absent based on `hasRiver`
+  private applyEdgeValue(edges: number[], edge: number, hasRiver: boolean): void {
+    const index = edges.indexOf(edge);
+    if (hasRiver && index === -1) {
+      edges.push(edge);
+    } else if (!hasRiver && index !== -1) {
+      edges.splice(index, 1);
+    }
+  }
+
 }
+

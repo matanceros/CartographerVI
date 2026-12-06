@@ -8,23 +8,29 @@ Settlement optimizer for Civilization VI, built as coding project for learning p
 ```
 CartographerVI/
 ├── index.html               # The webpage shell; Vite injects src/main.ts here
-├── package.json             # Project metadata, scripts (`dev`, `build`), and dev dependencies
+├── package.json             # Project metadata, scripts (dev, build), and dev dependencies
 ├── tsconfig.json            # TypeScript compiler configuration
 └── src/
     ├── main.ts              # The "glue" layer: wires MapState, HexRenderer, MapControls, and Toolbar
     ├── engine/              # Pure TypeScript (NO canvas, HTML, or DOM references allowed here)
     │   ├── types.ts         # Shared data blueprints (Terrain, Feature, District, MapTile, HexCoord)
-    │   ├── hex.ts           # Pure geometry math (axial coordinates, distances, pixel conversions)
-    │   ├── mapState.ts      # Single source of truth for map tiles, placed districts, and state mutations
+    │   ├── hex.ts           # Pure geometry math (axial coordinates, distances, pixel conversions, edge detection)
+    │   ├── mapState.ts      # Single source of truth for map tiles, placed districts, river borders, and state mutations
     │   └── rules.ts         # Pure Civ 6 placement validation (city spacing, terrain rules, 3-tile radius)
-    └── ui/                  # Browser display layer (DOM events and <canvas> rendering only)
-        ├── renderer.ts      # Draws terrain, features, 3-tile city rings, and district badges to <canvas>
+    └── ui/                  # Browser display layer (DOM events and  rendering only)
+        ├── renderer.ts      # Draws terrain, features, rivers, 3-tile city rings, and district badges to 
         ├── toolbar.ts       # Data-driven brush palette and active button highlighting
-        └── controls.ts      # Canvas mouse input handler (click-and-drag painting)
-
+        └── controls.ts      # Canvas mouse input handler (click-and-drag painting for tiles and river edges)
 ```
 
 ## Changelog
+
+### - 2026-12-06d
+#### Added
+- **River Edge Geometry (`src/engine/hex.ts`):** Added `getNearestEdge` angle detection (`+90°` alignment) and `getOppositeEdge` neighbor lookup to map clicks to exact hex borders (`0..5`).
+- **Synchronized River State (`src/engine/mapState.ts`):** Added `setRiver` and `toggleRiver` to automatically sync shared border edges across adjacent tiles while blocking ocean rivers.
+- **River Rendering (`src/ui/renderer.ts`):** Rendered thick rounded blue river segments along active tile edges.
+- **Continuous River Drag-Painting (`src/ui/toolbar.ts`, `src/ui/controls.ts`):** Added a `River Edge` brush with initial-click add/erase mode latching, center dead-zone filtering, and edge-level drag tracking.
 
 ### - 2026-12-06c
 #### Added

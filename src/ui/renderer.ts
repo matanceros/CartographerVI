@@ -59,6 +59,8 @@ export class HexRenderer {
         }
       }
 
+      this.drawRivers(cx, cy, tile.riverEdges);              // Draw rivers along edge indexes 0..5
+
       if (tile.feature !== 'none') {                         // Draw feature emoji below center if present
         this.ctx.font = '14px sans-serif';
         this.ctx.textAlign = 'center';
@@ -113,4 +115,25 @@ export class HexRenderer {
     this.ctx.textBaseline = 'middle';
     this.ctx.fillText(label, cx, cy);                        // Center text label inside circle
   }
+
+    // Draws thick blue lines along every border index stored in tile.riverEdges
+  private drawRivers(cx: number, cy: number, riverEdges: number[]): void {
+    if (riverEdges.length === 0) return; // Skip tiles with no rivers
+
+    this.ctx.strokeStyle = '#0277bd';    // Deep river blue
+    this.ctx.lineWidth = 5;              // Thick enough to stand out clearly over hex borders
+    this.ctx.lineCap = 'round';          // Rounds line endpoints so river bends connect smoothly at corners
+
+    for (const edge of riverEdges) {
+      // Pointy-top hex vertices sit at (-30° + 60° * i). Edge `edge` connects corner (edge - 1) to corner (edge).
+      const startAngle = (Math.PI / 180) * (60 * (edge - 1) - 30);
+      const endAngle = (Math.PI / 180) * (60 * edge - 30);
+
+      this.ctx.beginPath();
+      this.ctx.moveTo(cx + this.hexSize * Math.cos(startAngle), cy + this.hexSize * Math.sin(startAngle));
+      this.ctx.lineTo(cx + this.hexSize * Math.cos(endAngle), cy + this.hexSize * Math.sin(endAngle));
+      this.ctx.stroke();
+    }
+  }
+
 }

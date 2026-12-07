@@ -38,6 +38,9 @@ Solves the spatial packing problem for Mayan empire, which grants +10% to all yi
 * [ ] **Tie-Breaking Heuristic:** When multiple valid configurations reach the same maximum city count, the solver selects the layout with the highest cumulative spot score.
 
 #### Case Study: Why Exact Search Beats Intuition (`R = 4` vs. `R = 5` vs. `R = 6`)
+
+<img width="985" height="380" alt="optimal-city-packing" src="https://github.com/user-attachments/assets/a983e49e-0cb1-43c3-a8f5-aa17570c0318" />
+
 Testing unobstructed radial maps centered on a Capital at `[0, 0]` highlights how exact backtracking finds non-obvious packings that symmetrical heuristics miss:
 
 | Grid Radius | Symmetrical Ring Layout | Exact Branch-and-Bound | Why It Differs |

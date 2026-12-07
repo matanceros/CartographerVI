@@ -1,9 +1,6 @@
 # CartographerVI
 Settlement optimizer for Civilization VI, built as coding project for learning purposes.
 
-* Built with TypeScript, scaffolding with AI.
-* Project is built with intent to learn TS with the aid of AI tools.
-
 ## Folder architecture
 ```
 CartographerVI/
@@ -43,8 +40,13 @@ Solves the spatial packing problem for Mayan empire, which grants +10% to all yi
 
 Testing unobstructed radial maps centered on a Capital at `[0, 0]` highlights how exact backtracking finds non-obvious packings that symmetrical heuristics miss:
 
-| Grid Radius | Symmetrical Ring Layout | Exact Branch-and-Bound | Why It Differs |
+| Grid Radius | Symmetrical Ring Layout | Exact Branch-and-Bound | Key Observations |
 | :---: | :---: | :---: | :--- |
 | **R = 4** | **7** cities (`1 + 6`) | **7** cities (`1 + 6`) | Tight boundary; a symmetrical ring at `dist = 4` is already optimal. |
 | **R = 5** | **7** cities (`1 + 6`) | **8** cities (`1 + 7`) | Breaking symmetry—anchoring two cities at `dist = 4` (`[-2, -2]`, `[1, 3]`) and pushing five onto the `dist = 5` rim (`[2, -5]`, `[4, -3]`, `[5, 0]`, `[-3, 5]`, `[-4, 2]`)—unlocks an **8th city**. |
 | **R = 6** | **13** cities (`1 + 6 + 6`) | **13** cities (`1 + 6 + 6`) | Two full concentric rings (`dist = 4` & `dist = 6`) fit cleanly around `[0, 0]`. |
+
+## Special Thanks & Sources
+* [Red Blob Games - Hexagonal Grids](https://www.redblobgames.com/grids/hexagons/)
+* [Branch and Bound Algorithm](https://en.wikipedia.org/wiki/Branch_and_bound)
+

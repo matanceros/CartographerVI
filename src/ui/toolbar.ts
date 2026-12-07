@@ -1,6 +1,8 @@
+import { AnchorX, AnchorY, MapStats } from '../engine/mapState';
 import { DistrictType, FeatureType, TerrainType } from '../engine/types';
+import { buildMapSetupPanel } from './panels/mapSetup';
+import { StatsCard } from './panels/statsCard';
 
-// A "discriminated union" type: a Brush can be ONE of these 4 exact shapes
 export type Brush =
   | { kind: 'terrain'; value: TerrainType }
   | { kind: 'feature'; value: FeatureType }
@@ -8,13 +10,20 @@ export type Brush =
   | { kind: 'river' }
   | { kind: 'erase' };
 
-// Blueprint for a labeled row/cluster of buttons in the toolbar
+export type MapAction =
+
+  | { kind: 'switch_tab'; shape: 'rad' | 'rect' }
+  | { kind: 'resize_rad'; radius: number }
+  | { kind: 'resize_rect'; width: number; height: number; ax: AnchorX; ay: AnchorY }
+  | { kind: 'center_map' }
+  | { kind: 'optimize_maya' }
+  | { kind: 'clear_satellites' };
+
 interface ToolGroup {
   label: string;
-  items: { text: string; brush: Brush }[];
+  items: Array<{ text: string; brush: Brush }>;
 }
 
-// Pure data catalog of all available paint tools (add Wonders or City-States here later!)
 const TOOL_GROUPS: ToolGroup[] = [
   {
     label: 'Terrain',
@@ -51,63 +60,116 @@ const TOOL_GROUPS: ToolGroup[] = [
 ];
 
 export class Toolbar {
-  // Keeps a reference to whichever <button> is currently highlighted so we can un-highlight it later
   private activeButton: HTMLButtonElement | null = null;
+  private statsCard!: StatsCard;
 
-  // Receives the HTML container and a callback function (`onSelectBrush`) to notify when a tool is clicked
   constructor(
-    private container: HTMLElement,
-    private onSelectBrush: (brush: Brush) => void
+    private sidebarEl: HTMLElement,
+    private topbarEl: HTMLElement,
+    private onSelectBrush: (brush: Brush) => void,
+    private onMapAction: (action: MapAction) => void
   ) {
-    this.build(); // Build the DOM buttons immediately upon creation
+    this.buildTopbar();
+    this.buildSidebar();
   }
 
-  // Loops through TOOL_GROUPS and dynamically creates HTML <button> elements
-  private build(): void {
-    this.container.innerHTML = ''; // Clear anything currently inside the toolbar container
+  private buildTopbar(): void {
+    this.topbarEl.innerHTML = '';
+
+    const title = document.createElement('strong');
+    title.textContent = 'CartographerVI';
+    this.topbarEl.appendChild(title);
+
+    const rightGroup = document.createElement('div');
+    rightGroup.style.cssText = 'display: flex; align-items: center; gap: 12px;';
+
+    const hint = document.createElement('span');
+    hint.textContent = 'Scroll to Zoom · Middle-Drag to Pan';
+    hint.style.cssText = 'color: #8b949e; font-size: 12px;';
+    rightGroup.appendChild(hint);
+
+    const centerBtn = document.createElement('button');
+    centerBtn.textContent = 'Center Map';
+    centerBtn.style.cursor = 'pointer';
+    centerBtn.addEventListener('click', () => this.onMapAction({ kind: 'center_map' }));
+    rightGroup.appendChild(centerBtn);
+
+    this.topbarEl.appendChild(rightGroup);
+  }
+
+  private buildSidebar(): void {
+    this.sidebarEl.innerHTML = '';
+
+    this.statsCard = new StatsCard(this.sidebarEl);
+    buildMapSetupPanel(this.sidebarEl, this.onMapAction);
 
     TOOL_GROUPS.forEach((group, groupIdx) => {
-      // Create a flex wrapper for this category (e.g., "Terrain: [Flat] [Hills]...")
-      const groupRow = document.createElement('div');
-      groupRow.style.cssText = 'display: flex; align-items: center; gap: 4px; margin-right: 10px;';
+      const section = document.createElement('div');
+      section.style.cssText = 'display: flex; flex-direction: column; gap: 6px;';
 
-      // Create the bold category label
       const title = document.createElement('strong');
-      title.textContent = `${group.label}:`;
-      groupRow.appendChild(title);
+      title.textContent = group.label;
+      section.appendChild(title);
 
-      // Create one <button> for each item in the group
+      const grid = document.createElement('div');
+      grid.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 4px;';
+
       group.items.forEach((item, itemIdx) => {
         const btn = document.createElement('button');
         btn.textContent = item.text;
-        btn.style.cursor = 'pointer';
+        btn.style.cssText = 'cursor: pointer; padding: 4px 6px;';
 
-        // When clicked: visually highlight this button and pass its Brush object to the callback
         btn.addEventListener('click', () => {
           this.highlightButton(btn);
           this.onSelectBrush(item.brush);
         });
 
-        // Highlight 'Hills' (group 0, item 1) by default to match MapControls' initial brush
         if (groupIdx === 0 && itemIdx === 1) {
           this.highlightButton(btn);
         }
 
-        groupRow.appendChild(btn); // Add button to the group's row
+        grid.appendChild(btn);
       });
 
-      this.container.appendChild(groupRow); // Add the completed group row to the toolbar
+      section.appendChild(grid);
+      this.sidebarEl.appendChild(section);
     });
+
+    const optSection = document.createElement('div');
+    optSection.style.cssText = 'display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid #30363d;';
+
+    const optTitle = document.createElement('strong');
+    optTitle.textContent = 'Optimizer';
+    optSection.appendChild(optTitle);
+
+    const optBtn = document.createElement('button');
+    optBtn.textContent = 'Optimize Maya Cities';
+    optBtn.style.cssText = 'cursor: pointer; padding: 6px; font-weight: bold;';
+    optBtn.addEventListener('click', () => this.onMapAction({ kind: 'optimize_maya' }));
+    optSection.appendChild(optBtn);
+
+    const clearBtn = document.createElement('button');
+    clearBtn.textContent = 'Reset Satellite Cities';
+    clearBtn.style.cssText = 'cursor: pointer; padding: 4px 6px;';
+    clearBtn.addEventListener('click', () => this.onMapAction({ kind: 'clear_satellites' }));
+    optSection.appendChild(clearBtn);
+
+    this.sidebarEl.appendChild(optSection);
   }
 
-  // Removes highlight styling from the previous button and applies it to the newly clicked button
   private highlightButton(btn: HTMLButtonElement): void {
     if (this.activeButton) {
       this.activeButton.style.background = '';
+      this.activeButton.style.color = '';
       this.activeButton.style.fontWeight = '';
     }
     btn.style.background = '#bbdefb';
+    btn.style.color = '#111';
     btn.style.fontWeight = 'bold';
     this.activeButton = btn;
+  }
+
+  updateStats(stats: MapStats): void {
+    this.statsCard.update(stats);
   }
 }

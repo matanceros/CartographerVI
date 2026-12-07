@@ -11,40 +11,37 @@ CartographerVI/
 ├── package.json             # Project metadata, scripts (dev, build), and dev dependencies
 ├── tsconfig.json            # TypeScript compiler configuration
 └── src/
-    ├── main.ts              # The "glue" layer: wires MapState, HexRenderer, MapControls, and Toolbar
-    ├── engine/              # Pure TypeScript (NO canvas, HTML, or DOM references allowed here)
-    │   ├── types.ts         # Shared data blueprints (Terrain, Feature, District, MapTile, HexCoord)
-    │   ├── hex.ts           # Pure geometry math (axial coordinates, distances, pixel conversions, edge detection)
-    │   ├── mapState.ts      # Single source of truth for map tiles, placed districts, river borders, and state mutations
-    │   └── rules.ts         # Pure Civ 6 placement validation (city spacing, terrain rules, 3-tile radius)
-    └── ui/                  # Browser display layer (DOM events and  rendering only)
-        ├── renderer.ts      # Draws terrain, features, rivers, 3-tile city rings, and district badges to 
-        ├── toolbar.ts       # Data-driven brush palette and active button highlighting
-        └── controls.ts      # Canvas mouse input handler (click-and-drag painting for tiles and river edges)
+├── main.ts              # The "glue" layer: wires MapState, HexRenderer, MapControls, and Toolbar
+├── engine/              # Pure TypeScript (NO canvas, HTML, or DOM references allowed here)
+│   ├── types.ts         # Shared data blueprints (Terrain, Feature, District, MapTile, HexCoord)
+│   ├── hex.ts           # Pure geometry math (axial coordinates, distances, pixel conversions, edge detection)
+│   ├── mapState.ts      # Single source of truth for map tiles, non-destructive radial/rect memory, and mutations
+│   ├── rules.ts         # Pure Civ 6 placement validation (city spacing, terrain rules, 3-tile radius)
+│   └── optimizers/      # Pure TypeScript layout solvers (zero UI/DOM references)
+│       └── mayanCities.ts # Exact Branch-and-Bound solver maximizing satellite cities within 6 tiles of Capital
+└── ui/                  # Browser display layer (DOM events and  rendering only)
+    ├── renderer.ts      # Draws terrain, features, rivers, zone borders, city rings, coords, and district badges
+    ├── toolbar.ts       # Dual-container UI coordinator (topbar + left sidebar brush & optimizer controls)
+    ├── controls.ts      # Canvas input handler (click-and-drag painting, middle-click panning, scroll-wheel zoom)
+    └── panels/          # Modular sidebar UI sub-components
+        ├── statsCard.ts # Live "EMPIRE YIELDS & CITIES" counter card
+        └── mapSetup.ts  # Tabbed Radial/Rectangular map resizer with custom steppers and 3x3 anchor grid
 ```
 
-## Changelog
+## Optimizers
 
-### - 2026-12-06d
-#### Added
-- **River Edge Geometry (`src/engine/hex.ts`):** Added `getNearestEdge` angle detection (`+90°` alignment) and `getOppositeEdge` neighbor lookup to map clicks to exact hex borders (`0..5`).
-- **Synchronized River State (`src/engine/mapState.ts`):** Added `setRiver` and `toggleRiver` to automatically sync shared border edges across adjacent tiles while blocking ocean rivers.
-- **River Rendering (`src/ui/renderer.ts`):** Rendered thick rounded blue river segments along active tile edges.
-- **Continuous River Drag-Painting (`src/ui/toolbar.ts`, `src/ui/controls.ts`):** Added a `River Edge` brush with initial-click add/erase mode latching, center dead-zone filtering, and edge-level drag tracking.
+### Mayan City Placement
+Solves the spatial packing problem for Mayan empire, which grants +10% to all yields for non-capital cities settled within **6 tiles** of the Capital.
 
-### - 2026-12-06c
-#### Added
-- **Placement Validation (`src/engine/rules.ts`):** Added pure rule checks enforcing minimum 3-tile spacing between City Centers (`distance >= 4`), passable land rules (`flat`/`hills`), coastal restrictions for Harbors, occupancy checks, and 3-tile workable city radius limits for districts.
-- **City Workable Rings (`src/ui/renderer.ts`):** Rendered translucent gold territory overlays within 3 hexes of every placed City Center, with additive shading on overlapping city zones.
-- **Parent City Linking (`src/engine/mapState.ts`):** Automatically assigns newly placed districts to the nearest City Center's `cityId`.
+* [x] **Search Space & Constraints:** Filters the map down to legal land tiles (`flat` or `hills`) within `hexDistance <= 6` of the Capital (`<= 90` candidate tiles regardless of total map size) while enforcing Civilization VI's minimum 3-tile spacing rule (`hexDistance >= 4` between all City Centers).
+* [x] *Algorithm (Exact Branch-and-Bound):** Precomputes an `N × N` pairwise conflict table (`conflicts[i][j] = hexDistance(i, j) < 4`) so distance checks take O(1) time during search. A deterministic depth-first backtracking search explores **Include** and **Skip** branches at each candidate tile while pruning dead ends via upper-bound checks (`placedCities + remainingCandidates < bestCities`), guaranteeing the true mathematical maximum in milliseconds.
+* [ ] **Tie-Breaking Heuristic:** When multiple valid configurations reach the same maximum city count, the solver selects the layout with the highest cumulative spot score.
 
-### - 2026-12-06b
-#### Changed
-- **Refactored Architecture:** Extracted state management into `src/engine/mapState.ts`, brush palette UI into `src/ui/toolbar.ts`, and mouse click-and-drag handling into `src/ui/controls.ts`, slimming `src/main.ts` down to pure initialization wiring.
+#### Case Study: Why Exact Search Beats Intuition (`R = 4` vs. `R = 5` vs. `R = 6`)
+Testing unobstructed radial maps centered on a Capital at `[0, 0]` highlights how exact backtracking finds non-obvious packings that symmetrical heuristics miss:
 
-### - 2026-12-06a
-#### Added
-- Initial Vite + TypeScript project scaffold.
-- Pointy-top axial hex grid math (`src/engine/hex.ts`) and core data models (`src/engine/types.ts`).
-- HTML5 `<canvas>` hex renderer (`src/ui/renderer.ts`) with terrain colors, feature icons (`woods`, `rainforest`, `reef`), and district badges.
-- Click-and-drag painting controls for terrain, features, and district pins.
+| Grid Radius | Symmetrical Ring Layout | Exact Branch-and-Bound | Why It Differs |
+| :---: | :---: | :---: | :--- |
+| **R = 4** | **7** cities (`1 + 6`) | **7** cities (`1 + 6`) | Tight boundary; a symmetrical ring at `dist = 4` is already optimal. |
+| **R = 5** | **7** cities (`1 + 6`) | **8** cities (`1 + 7`) | Breaking symmetry—anchoring two cities at `dist = 4` (`[-2, -2]`, `[1, 3]`) and pushing five onto the `dist = 5` rim (`[2, -5]`, `[4, -3]`, `[5, 0]`, `[-3, 5]`, `[-4, 2]`)—unlocks an **8th city**. |
+| **R = 6** | **13** cities (`1 + 6 + 6`) | **13** cities (`1 + 6 + 6`) | Two full concentric rings (`dist = 4` & `dist = 6`) fit cleanly around `[0, 0]`. |

@@ -19,11 +19,17 @@ export class MapControls {
   // true = adding rivers during drag, false = erasing rivers
   private riverPaintMode = true;
 
+  // Panning controls
+  private isPanning = false;
+  private lastPanX = 0;
+  private lastPanY = 0;
+
   // Takes references to the canvas, map data, and renderer so it can translate clicks into state updates
   constructor(
     private canvas: HTMLCanvasElement,
     private state: MapState,
-    private renderer: HexRenderer
+    private renderer: HexRenderer,
+    private onStateChange: () => void,
   ) {
     this.bindMouseEvents(); // Attach mouse listeners right away
   }
@@ -37,14 +43,31 @@ export class MapControls {
   private bindMouseEvents(): void {
     // Pressing mouse down starts painting immediately on the clicked hex
     this.canvas.addEventListener('mousedown', e => {
-      this.isPainting = true;
-      this.lastPaintedKey = null; // Reset so clicking the same hex twice in separate clicks still triggers
-      this.lastPaintedEdgeKey = null;
-      this.paintAt(e, true); // Pass `isInitialClick = true` so river brush decides add vs. erase
+      if (e.button === 0) {
+        this.isPainting = true;
+        this.lastPaintedKey = null; // Reset so clicking the same hex twice in separate clicks still triggers
+        this.lastPaintedEdgeKey = null;
+        this.paintAt(e, true); // Pass `isInitialClick = true` so river brush decides add vs. erase
+      }
+      if (e.button === 1) {
+        e.preventDefault(); // Prevents browser's default middle-click action
+        this.isPanning = true;
+        this.lastPanX = e.clientX;
+        this.lastPanY = e.clientY;
+      }
+      
     });
 
     // Moving the mouse paints new hexes only if the button is held down (skip drag-painting for single-click river edges)
     this.canvas.addEventListener('mousemove', e => {
+      if (this.isPanning) {
+        this.renderer.offsetX += e.clientX - this.lastPanX;
+        this.renderer.offsetY += e.clientY - this.lastPanY;
+        this.lastPanX = e.clientX;
+        this.lastPanY = e.clientY;
+        this.renderer.render(this.state.tiles, this.state.districts);
+        return;
+      }
       if (this.isPainting) {
         this.paintAt(e, false);
       }
@@ -53,9 +76,19 @@ export class MapControls {
     // Releasing the mouse button anywhere in the browser window stops painting
     window.addEventListener('mouseup', () => {
       this.isPainting = false;
+      this.isPanning = false;
       this.lastPaintedKey = null;
       this.lastPaintedEdgeKey = null;
     });
+
+    // Mouse wheels for zoom on viewport
+    this.canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 2 : -2;
+      this.renderer.hexSize = Math.max(12, Math.min(48, this.renderer.hexSize + delta));
+      this.renderer.render(this.state.tiles, this.state.districts);
+    }, { passive: false });
+
   }
 
   // Converts cursor coordinates to a hex, updates MapState, and triggers a canvas redraw
@@ -111,5 +144,6 @@ export class MapControls {
 
     // Redraw the canvas to display the updated map
     this.renderer.render(this.state.tiles, this.state.districts);
+    this.onStateChange?.();
   }
 }
